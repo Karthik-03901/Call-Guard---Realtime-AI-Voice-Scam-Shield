@@ -260,7 +260,8 @@ function normalizeThreatAnalysis(raw: unknown): ThreatAnalysis {
 
 export async function analyzeTranscript(
   transcript: string,
-  scenarioTitle?: string
+  scenarioTitle?: string,
+  language = "en-IN"
 ): Promise<ThreatAnalysis> {
   const ai = getGeminiClient();
 
@@ -270,7 +271,7 @@ export async function analyzeTranscript(
 
   const response = await ai.models.generateContent({
     model: GEMINI_MODEL,
-    contents: buildAnalyzeUserPrompt(transcript, scenarioTitle),
+    contents: buildAnalyzeUserPrompt(transcript, scenarioTitle, language),
     config: {
       systemInstruction: SCAM_DETECTION_SYSTEM_PROMPT,
       responseMimeType: "application/json",

@@ -1,16 +1,33 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, MessageSquareQuote, Volume2 } from "lucide-react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Loader2,
+  MessageSquareQuote,
+  Square,
+  Volume2,
+} from "lucide-react";
 import type { ThreatAnalysis } from "@/types/analysis";
+
+export interface ScriptAudioState {
+  index: number;
+  status: "loading" | "speaking";
+}
 
 interface CounterScriptCoachProps {
   analysis: ThreatAnalysis | null;
-  onSpeakScript: (script: string) => void;
+  scriptAudioState?: ScriptAudioState | null;
+  ttsNotice?: string | null;
+  onSpeakScript: (script: string, index: number) => void;
 }
 
 export function CounterScriptCoach({
   analysis,
+  scriptAudioState = null,
+  ttsNotice,
   onSpeakScript,
 }: CounterScriptCoachProps) {
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
@@ -56,9 +73,24 @@ export function CounterScriptCoach({
         Firm, safe responses tailored to disarm this caller before hanging up:
       </p>
 
+      {ttsNotice && (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-xl border border-amber-500/35 bg-amber-500/10 px-3 py-2 text-xs text-amber-200"
+        >
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-amber-400" />
+          <span>{ttsNotice}</span>
+        </div>
+      )}
+
       <div className="space-y-2.5">
         {analysis.counterScripts.map((script, idx) => {
           const isCopied = copiedIndex === idx;
+          const isActive = scriptAudioState?.index === idx;
+          const isLoading = isActive && scriptAudioState?.status === "loading";
+          const isSpeaking =
+            isActive && scriptAudioState?.status === "speaking";
+
           return (
             <div
               key={`${idx}-${script.slice(0, 20)}`}
@@ -94,13 +126,45 @@ export function CounterScriptCoach({
 
                 <button
                   type="button"
-                  onClick={() => onSpeakScript(script)}
-                  title="Speak response aloud"
-                  aria-label="Speak response aloud"
-                  className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-2.5 py-1.5 font-mono text-[11px] text-cyan-200 transition hover:bg-cyan-500/20"
+                  onClick={() => onSpeakScript(script, idx)}
+                  title={
+                    isLoading
+                      ? "Preparing voice..."
+                      : isSpeaking
+                        ? "Stop speaking"
+                        : "Speak response aloud"
+                  }
+                  aria-label={
+                    isLoading
+                      ? "Preparing voice"
+                      : isSpeaking
+                        ? "Stop speaking"
+                        : "Speak response aloud"
+                  }
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-mono text-[11px] transition ${
+                    isSpeaking
+                      ? "border-red-400/50 bg-red-500/15 text-red-200 hover:bg-red-500/25"
+                      : isLoading
+                        ? "border-amber-400/50 bg-amber-500/15 text-amber-200"
+                        : "border-cyan-500/35 bg-cyan-500/10 text-cyan-200 hover:bg-cyan-500/20"
+                  }`}
                 >
-                  <Volume2 className="h-3 w-3" />
-                  Speak
+                  {isLoading ? (
+                    <>
+                      <Loader2 className="h-3 w-3 animate-spin" />
+                      Loading
+                    </>
+                  ) : isSpeaking ? (
+                    <>
+                      <Square className="h-3 w-3 fill-current" />
+                      Stop
+                    </>
+                  ) : (
+                    <>
+                      <Volume2 className="h-3 w-3" />
+                      Speak
+                    </>
+                  )}
                 </button>
               </div>
             </div>

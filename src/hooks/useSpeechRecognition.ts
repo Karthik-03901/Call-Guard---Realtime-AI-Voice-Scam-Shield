@@ -270,6 +270,16 @@ export function useSpeechRecognition(
     createAndStartSession(lang);
   }, [createAndStartSession, lang]);
 
+  const handleSetLang = useCallback(
+    (nextLang: string) => {
+      setLang(nextLang);
+      if (shouldListenRef.current) {
+        createAndStartSession(nextLang);
+      }
+    },
+    [createAndStartSession]
+  );
+
   const stopListening = useCallback(() => {
     shouldListenRef.current = false;
     setIsListening(false);
@@ -323,7 +333,7 @@ export function useSpeechRecognition(
     fullTranscript,
     lang,
     error,
-    setLang,
+    setLang: handleSetLang,
     startListening,
     stopListening,
     resetTranscript,

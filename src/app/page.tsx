@@ -2,8 +2,13 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertBanner } from "@/components/AlertBanner";
+import { ChakshuDraftModal } from "@/components/ChakshuDraftModal";
 import { ControlBar } from "@/components/ControlBar";
-import { CounterScriptCoach } from "@/components/CounterScriptCoach";
+import {
+  CounterScriptCoach,
+  type ScriptAudioState,
+} from "@/components/CounterScriptCoach";
+import { ExtractedIndicatorsCard } from "@/components/ExtractedIndicatorsCard";
 import {
   FamilyGuardianCard,
   type GuardianDispatchEntry,
@@ -12,17 +17,22 @@ import { Header } from "@/components/Header";
 import { LiveTranscript } from "@/components/LiveTranscript";
 import { RedFlagsPanel } from "@/components/RedFlagsPanel";
 import { ThreatMeter } from "@/components/ThreatMeter";
+import { VerificationHubCard } from "@/components/VerificationHubCard";
 import { useScamAnalyzer } from "@/hooks/useScamAnalyzer";
 import { useSpeechRecognition } from "@/hooks/useSpeechRecognition";
 import {
   isSpeechSynthesisSupported,
   playAlertChime,
+  prefetchCounterScripts,
+  preloadSpeechVoices,
   speakUtterance,
   stopSpeechSynthesis,
   unlockAudioContext,
+  type VoiceGender,
 } from "@/lib/audioAlerts";
 import type { DemoScenario } from "@/lib/demoScenarios";
 import { downloadEvidenceReport } from "@/lib/exportEvidence";
+import { extractIndicators } from "@/lib/extractIndicators";
 import { runInstantPreFilter } from "@/lib/instantPreFilter";
 import type { ThreatAnalysis } from "@/types/analysis";
 
@@ -44,8 +54,13 @@ export default function Home() {
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [isSimulating, setIsSimulating] = useState(false);
   const [isAudioEnabled, setIsAudioEnabled] = useState(true);
+  const [voiceGender, setVoiceGender] = useState<VoiceGender>("female");
   const [guardianArmed, setGuardianArmed] = useState(true);
   const [guardianLogs, setGuardianLogs] = useState<GuardianDispatchEntry[]>([]);
+  const [scriptAudioState, setScriptAudioState] =
+    useState<ScriptAudioState | null>(null);
+  const [counterTtsNotice, setCounterTtsNotice] = useState<string | null>(null);
+  const [isChakshuOpen, setIsChakshuOpen] = useState(false);
   const [activeScenario, setActiveScenario] = useState<DemoScenario | null>(
     null
   );
@@ -58,12 +73,17 @@ export default function Home() {
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null);
   const alertChimeFiredRef = useRef(false);
   const audioEnabledRef = useRef(true);
+  const voiceGenderRef = useRef<VoiceGender>("female");
   const guardianArmedRef = useRef(true);
   const guardianAutoDispatchedRef = useRef(false);
 
   useEffect(() => {
     audioEnabledRef.current = isAudioEnabled;
   }, [isAudioEnabled]);
+
+  useEffect(() => {
+    voiceGenderRef.current = voiceGender;
+  }, [voiceGender]);
 
   useEffect(() => {
     guardianArmedRef.current = guardianArmed;
@@ -90,6 +110,8 @@ export default function Home() {
   );
 
   const handleAnalysisResult = useCallback((nextAnalysis: ThreatAnalysis) => {
+    setCounterTtsNotice(null);
+    setScriptAudioState(null);
     if (
       guardianArmedRef.current &&
       nextAnalysis.threatScore >= 75 &&
@@ -124,6 +146,7 @@ export default function Home() {
   } = useScamAnalyzer({
     transcript: fullTranscript,
     scenarioTitle: activeScenario?.title,
+    language: lang,
     isActive: isListening || isSimulating,
     instantSignalKey: instantSignal.signalKey,
     intervalMs: 4500,
@@ -148,9 +171,16 @@ export default function Home() {
 
   // Pre-warm speechSynthesis voice list in Chromium browsers.
   useEffect(() => {
-    if (!isSpeechSynthesisSupported()) return;
-    window.speechSynthesis.getVoices();
+    return preloadSpeechVoices();
   }, []);
+
+  // Warm server TTS cache for high-risk counter-scripts so Speak has ~0ms delay.
+  useEffect(() => {
+    if (!analysis || analysis.threatScore < 60 || analysis.counterScripts.length === 0) {
+      return;
+    }
+    prefetchCounterScripts(analysis.counterScripts, voiceGender);
+  }, [analysis, voiceGender]);
 
   // Play subtle alert chime once threat score crosses 70%.
   useEffect(() => {
@@ -208,6 +238,8 @@ export default function Home() {
     setActiveScenario(null);
     alertChimeFiredRef.current = false;
     guardianAutoDispatchedRef.current = false;
+    setCounterTtsNotice(null);
+    setScriptAudioState(null);
     startListening();
   }, [startListening, stopSimulator]);
 
@@ -225,6 +257,8 @@ export default function Home() {
       stopSimulator();
       resetTranscript();
       resetAnalysis();
+      setCounterTtsNotice(null);
+      setScriptAudioState(null);
 
       alertChimeFiredRef.current = false;
       guardianAutoDispatchedRef.current = false;
@@ -272,6 +306,7 @@ export default function Home() {
           activeUtteranceRef.current = speakUtterance({
             text: line,
             tone: scenario.expectedOutcome === "SAFE" ? "friendly" : "scammer",
+            gender: voiceGenderRef.current,
             onEnd: () => scheduleNext(450),
           });
         } else {
@@ -299,17 +334,58 @@ export default function Home() {
     activeUtteranceRef.current = speakUtterance({
       text: `Warning! ${analysis.threatScore} percent scam risk detected. ${analysis.recommendedAction}`,
       tone: "warning",
+      gender: voiceGender,
     });
-  }, [analysis]);
+  }, [analysis, voiceGender]);
 
-  const handleSpeakCounterScript = useCallback((script: string) => {
-    unlockAudioContext();
-    stopSpeechSynthesis();
-    activeUtteranceRef.current = speakUtterance({
-      text: script,
-      tone: "warning",
-    });
-  }, []);
+  const handleChangeVoiceGender = useCallback(
+    (nextGender: VoiceGender) => {
+      unlockAudioContext();
+      setVoiceGender(nextGender);
+      if (scriptAudioState !== null) {
+        stopSpeechSynthesis();
+        setScriptAudioState(null);
+      }
+    },
+    [scriptAudioState]
+  );
+
+  const handleSpeakCounterScript = useCallback(
+    (script: string, index: number) => {
+      unlockAudioContext();
+      if (scriptAudioState?.index === index) {
+        stopSpeechSynthesis();
+        setScriptAudioState(null);
+        return;
+      }
+
+      stopSpeechSynthesis();
+      setCounterTtsNotice(null);
+      setScriptAudioState({ index, status: "loading" });
+
+      activeUtteranceRef.current = speakUtterance({
+        text: script,
+        tone: "warning",
+        gender: voiceGender,
+        onStart: () => {
+          setCounterTtsNotice(null);
+          setScriptAudioState({ index, status: "speaking" });
+        },
+        onEnd: () => {
+          setScriptAudioState((current) =>
+            current?.index === index ? null : current
+          );
+        },
+        onUnavailable: (message) => {
+          setCounterTtsNotice(message);
+          setScriptAudioState((current) =>
+            current?.index === index ? null : current
+          );
+        },
+      });
+    },
+    [scriptAudioState, voiceGender]
+  );
 
   const handleReset = useCallback(() => {
     stopListening();
@@ -319,6 +395,9 @@ export default function Home() {
     guardianAutoDispatchedRef.current = false;
     setGuardianArmed(true);
     setGuardianLogs([]);
+    setCounterTtsNotice(null);
+    setScriptAudioState(null);
+    setIsChakshuOpen(false);
     resetTranscript();
     resetAnalysis();
   }, [resetAnalysis, resetTranscript, stopListening, stopSimulator]);
@@ -350,6 +429,14 @@ export default function Home() {
   const callerLabel =
     activeScenario?.callerLabel ??
     (isListening ? "Live Microphone Input" : undefined);
+
+  const indicators = useMemo(() => {
+    const lines = chunks.map((chunk) => chunk.text);
+    if (interimTranscript.trim()) {
+      lines.push(interimTranscript.trim());
+    }
+    return extractIndicators(lines, activeScenario?.callerLabel);
+  }, [activeScenario?.callerLabel, chunks, interimTranscript]);
 
   const handleExportReport = useCallback(() => {
     if (fullTranscript.trim().length === 0) return;
@@ -399,17 +486,20 @@ export default function Home() {
           isAnalyzing={isAnalyzing}
           isMicSupported={isSupported}
           isAudioEnabled={isAudioEnabled}
+          voiceGender={voiceGender}
           hasTranscript={fullTranscript.length > 0}
           lang={lang}
           activeScenarioId={activeScenario?.id ?? null}
           onChangeLang={setLang}
           onToggleAudio={handleToggleAudio}
+          onChangeVoiceGender={handleChangeVoiceGender}
           onStartMic={handleStartMic}
           onStopMic={handleStopMic}
           onStartScenario={handleStartScenario}
           onStopScenario={stopSimulator}
           onAnalyzeNow={() => void analyzeNow()}
           onExportReport={handleExportReport}
+          onOpenChakshuDraft={() => setIsChakshuOpen(true)}
           onReset={handleReset}
         />
 
@@ -432,6 +522,7 @@ export default function Home() {
               onToggleArmed={handleToggleGuardian}
               onResendAlert={handleResendGuardianAlert}
             />
+            <ExtractedIndicatorsCard indicators={indicators} />
           </div>
 
           <div className="flex flex-col gap-5 lg:col-span-5">
@@ -446,15 +537,28 @@ export default function Home() {
             />
             <CounterScriptCoach
               analysis={analysis}
+              scriptAudioState={scriptAudioState}
+              ttsNotice={counterTtsNotice}
               onSpeakScript={handleSpeakCounterScript}
             />
             <RedFlagsPanel
               redFlags={analysis?.redFlags ?? []}
               hasAnalysis={analysis !== null}
             />
+            <VerificationHubCard />
           </div>
         </div>
       </main>
+
+      {isChakshuOpen && (
+        <ChakshuDraftModal
+          isOpen={isChakshuOpen}
+          callerLabel={callerLabel}
+          analysis={analysis}
+          indicators={indicators}
+          onClose={() => setIsChakshuOpen(false)}
+        />
+      )}
     </div>
   );
 }

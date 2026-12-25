@@ -2,6 +2,7 @@
 
 import {
   FileDown,
+  FileText,
   Mic,
   MicOff,
   Play,
@@ -12,6 +13,7 @@ import {
   VolumeX,
 } from "lucide-react";
 import { AudioWaveform } from "@/components/AudioWaveform";
+import type { VoiceGender } from "@/lib/audioAlerts";
 import { DEMO_SCENARIOS, type DemoScenario } from "@/lib/demoScenarios";
 
 interface ControlBarProps {
@@ -20,22 +22,26 @@ interface ControlBarProps {
   isAnalyzing: boolean;
   isMicSupported: boolean;
   isAudioEnabled: boolean;
+  voiceGender: VoiceGender;
   hasTranscript: boolean;
   lang: string;
   activeScenarioId: string | null;
   onChangeLang: (lang: string) => void;
   onToggleAudio: () => void;
+  onChangeVoiceGender: (gender: VoiceGender) => void;
   onStartMic: () => void;
   onStopMic: () => void;
   onStartScenario: (scenario: DemoScenario) => void;
   onStopScenario: () => void;
   onAnalyzeNow: () => void;
   onExportReport: () => void;
+  onOpenChakshuDraft: () => void;
   onReset: () => void;
 }
 
 const LANG_OPTIONS = [
   { value: "en-IN", label: "en-IN (India)" },
+  { value: "ta-IN", label: "ta-IN (Tamil / Tanglish)" },
   { value: "en-US", label: "en-US (US)" },
   { value: "hi-IN", label: "hi-IN (Hindi)" },
 ];
@@ -46,17 +52,20 @@ export function ControlBar({
   isAnalyzing,
   isMicSupported,
   isAudioEnabled,
+  voiceGender,
   hasTranscript,
   lang,
   activeScenarioId,
   onChangeLang,
   onToggleAudio,
+  onChangeVoiceGender,
   onStartMic,
   onStopMic,
   onStartScenario,
   onStopScenario,
   onAnalyzeNow,
   onExportReport,
+  onOpenChakshuDraft,
   onReset,
 }: ControlBarProps) {
   return (
@@ -101,6 +110,8 @@ export function ControlBar({
           </div>
 
           <select
+            id="speech-language-select"
+            name="speechLanguage"
             aria-label="Speech recognition language"
             value={lang}
             disabled={isListening}
@@ -132,8 +143,40 @@ export function ControlBar({
             ) : (
               <VolumeX className="h-3.5 w-3.5 text-slate-500" />
             )}
-            {isAudioEnabled ? "Audio & TTS: ON" : "Audio Muted"}
+            {isAudioEnabled ? "Audio: ON" : "Muted"}
           </button>
+
+          <div
+            role="group"
+            aria-label="TTS voice gender"
+            title="Switch between Female and Male spoken voice"
+            className="inline-flex items-center rounded-xl border border-slate-700/80 bg-[#070b14] p-0.5 font-mono text-xs"
+          >
+            <button
+              type="button"
+              onClick={() => onChangeVoiceGender("female")}
+              aria-pressed={voiceGender === "female"}
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
+                voiceGender === "female"
+                  ? "bg-cyan-500/20 font-semibold text-cyan-200"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              Female
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeVoiceGender("male")}
+              aria-pressed={voiceGender === "male"}
+              className={`whitespace-nowrap rounded-lg px-2.5 py-1.5 transition ${
+                voiceGender === "male"
+                  ? "bg-cyan-500/20 font-semibold text-cyan-200"
+                  : "text-slate-400 hover:text-slate-200"
+              }`}
+            >
+              Male
+            </button>
+          </div>
 
           <button
             type="button"
@@ -150,10 +193,21 @@ export function ControlBar({
             disabled={!hasTranscript}
             onClick={onExportReport}
             title="Download timestamped 1930 Cybercrime evidence report (.txt)"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-amber-500/40 bg-amber-500/10 px-2.5 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20 disabled:cursor-not-allowed disabled:opacity-45"
           >
             <FileDown className="h-3.5 w-3.5" />
             Export 1930 Report
+          </button>
+
+          <button
+            type="button"
+            disabled={!hasTranscript}
+            onClick={onOpenChakshuDraft}
+            title="Generate Chakshu-ready suspected fraud draft (no money lost)"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-2 text-xs font-semibold text-emerald-200 transition hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:opacity-45"
+          >
+            <FileText className="h-3.5 w-3.5" />
+            Chakshu Draft
           </button>
 
           <button

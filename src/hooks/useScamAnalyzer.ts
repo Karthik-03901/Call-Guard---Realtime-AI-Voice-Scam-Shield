@@ -16,6 +16,7 @@ function formatElapsedTime(totalSeconds: number): string {
 export interface UseScamAnalyzerOptions {
   transcript: string;
   scenarioTitle?: string;
+  language?: string;
   isActive: boolean;
   instantSignalKey?: string;
   intervalMs?: number;
@@ -38,6 +39,7 @@ export interface UseScamAnalyzerResult {
 export function useScamAnalyzer({
   transcript,
   scenarioTitle,
+  language = "en-IN",
   isActive,
   instantSignalKey = "",
   intervalMs = 4500,
@@ -98,6 +100,7 @@ export function useScamAnalyzer({
           body: JSON.stringify({
             transcript: cleaned,
             scenarioTitle,
+            language,
           }),
           signal: controller.signal,
         });
@@ -148,7 +151,7 @@ export function useScamAnalyzer({
         }
       }
     },
-    [minCharacters, scenarioTitle]
+    [language, minCharacters, scenarioTitle]
   );
 
   // Periodic live scan while mic monitoring or simulator playback is active.

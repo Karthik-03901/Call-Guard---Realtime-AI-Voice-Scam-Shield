@@ -44,6 +44,7 @@ export interface TranscriptChunk {
 export interface AnalyzeRequest {
   transcript: string;
   scenarioTitle?: string;
+  language?: string;
 }
 
 export interface AnalyzeResponse {

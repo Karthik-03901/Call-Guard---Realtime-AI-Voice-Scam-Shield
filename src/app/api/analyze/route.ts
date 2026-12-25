@@ -53,10 +53,15 @@ export async function POST(request: Request) {
       ? body.scenarioTitle.trim().slice(0, 120)
       : undefined;
 
+  const language =
+    typeof body.language === "string" && body.language.trim().length > 0
+      ? body.language.trim().slice(0, 32)
+      : "en-IN";
+
   const startedAt = Date.now();
 
   try {
-    const analysis = await analyzeTranscript(transcript, scenarioTitle);
+    const analysis = await analyzeTranscript(transcript, scenarioTitle, language);
     const payload: AnalyzeResponse = {
       analysis,
       model: GEMINI_MODEL,
